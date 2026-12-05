@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# edgar-brief generated artifacts
+/data/
+/outputs/

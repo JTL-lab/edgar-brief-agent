@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edgar-brief"
+version = "0.1.0"
+description = "LLM agent powered application that turns SEC 10-K filings into evidence-cited account briefs and suggests outreach email drafts."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "edgartools>=6.0",
+    "faiss-cpu>=1.8",
+    "langchain>=1.0",
+    "langchain-groq>=1.0",
+    "langchain-text-splitters>=1.0",
+    "langgraph>=1.0",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "pydantic>=2.6",
+    "python-dotenv>=1.0",
+    "sentence-transformers>=3.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+huggingface = ["langchain-huggingface>=1.0"]
+app = ["streamlit>=1.40"]
+
+[project.scripts]
+edgar-brief = "edgar_brief.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+edgar_brief = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 79
+src = ["src", "tests", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "B", "UP", "D"]
+ignore = ["D107"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "E501"]
