@@ -1,4 +1,4 @@
-"""Central agent configuration setup thatreads from environment and ``.env``."""
+"""Central agent configuration, read from the environment and ``.env``."""
 
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ DEFAULT_LLM_PROVIDER = "groq"
 DEFAULT_LLM_MODEL = "openai/gpt-oss-120b"
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 
-# NOTE: currently, tool-calling chat models are all ones available on Groq's free tier. 
-# Since each has its own daily token allowance, users may need to switch between models 
-# if they run out of daily usage. In the future, could consider swapping this with a 
-# better pay-per-usage model, or adding more flexibility to the model selection. 
-# For now, this is a simple tuple of models that are known to work with the agent.
+# NOTE: currently, tool-calling chat models are all ones available on
+# Groq's free tier. Since each has its own daily token allowance, users
+# may need to switch between models if they run out of daily usage. In
+# the future, could consider swapping this with a better pay-per-usage
+# model, or adding more flexibility to the model selection. For now,
+# this is a simple tuple of models that are known to work with the agent.
 GROQ_MODELS = (
     "openai/gpt-oss-120b",
     "openai/gpt-oss-20b",
@@ -56,7 +57,7 @@ class Settings:
     # for the default model, counting the reply allowance. The two
     # values below split that budget between the reply and the
     # conversation; the system prompt and tool schemas take about
-    # 2,200 more.
+    # 2,400 more (including the signals tool and its instructions).
     llm_max_tokens: int = 2600
     context_token_budget: int = 3000
     llm_reasoning_effort: str = "low"
@@ -71,6 +72,38 @@ class Settings:
     # "drop" removes claims whose quote cannot be found in the filing;
     # "flag" keeps them and marks them as not verified.
     unverified_policy: str = "drop"
+
+    # Corpus analytics (see edgar_brief.analytics). The two thresholds
+    # were chosen from the corpus itself; EDGAR_PROJECT_EXPLAINED.md
+    # section 15 shows the evidence.
+    unit_min_chars: int = 250
+    unit_max_chars: int = 1600
+    # A unit belongs to a topic if its similarity to that topic is this
+    # many standard deviations above the corpus average.
+    topic_min_z: float = 2.0
+    # Cosine similarity below which a unit has no counterpart in the
+    # previous year's filing.
+    change_match_threshold: float = 0.90
+    # Word overlap at or above which a matched unit counts as unchanged.
+    change_unchanged_threshold: float = 0.95
+    min_peers: int = 4
+    signals_top_n: int = 5
+
+    # Outreach email: how many drafts to offer (each on a different
+    # angle) and how many times a draft that fails the style checks is
+    # sent back for a rewrite. Each draft or rewrite is one small call.
+    email_variants: int = 2
+    email_max_revisions: int = 1
+
+    @property
+    def analytics_dir(self) -> Path:
+        """Directory holding the corpus analytics tables."""
+        return self.data_dir / "analytics"
+
+    @property
+    def embedding_cache_dir(self) -> Path:
+        """Directory holding cached embedding vectors."""
+        return self.data_dir / "cache" / "embeddings"
 
     @property
     def filings_path(self) -> Path:

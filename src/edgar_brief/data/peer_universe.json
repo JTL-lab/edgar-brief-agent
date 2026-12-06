@@ -1,0 +1,8 @@
+{
+  "Software and Cloud": ["MSFT", "ORCL", "CRM", "ADBE", "NOW", "INTU", "WDAY", "SNOW"],
+  "Banks": ["JPM", "BAC", "C", "PNC", "TFC", "COF", "FITB", "KEY", "MTB", "RF"],
+  "Pharmaceuticals": ["PFE", "MRK", "LLY", "ABBV", "BMY", "AMGN", "GILD", "JNJ"],
+  "Retail": ["WMT", "TGT", "COST", "HD", "LOW", "KR", "DG", "BBY"],
+  "Industrials": ["CAT", "DE", "HON", "GE", "MMM", "EMR", "ITW", "CMI"],
+  "Energy": ["XOM", "CVX", "COP", "EOG", "OXY", "SLB", "VLO", "MPC"]
+}
