@@ -194,6 +194,18 @@ Rewrite the email so that every problem is fixed. Keep what already \
 works. Use the same reply format.\
 """
 
+# Appended when the seller asks for new drafts. Without it the same
+# instructions at a low temperature return nearly the same email.
+EMAIL_FRESH_PROMPT_V1 = """
+
+The sender has already seen the drafts below and wants something \
+different. Write a new email that does not reuse their opening \
+sentence, their question, or their phrasing:
+---
+{drafts}
+---\
+"""
+
 PROMPTS: dict[str, dict[str, str]] = {
     "v1": {
         "system": SYSTEM_PROMPT_V1,
@@ -201,6 +213,7 @@ PROMPTS: dict[str, dict[str, str]] = {
         "email": EMAIL_PROMPT_V1,
         "email_angle": EMAIL_ANGLE_PROMPT_V1,
         "email_revise": EMAIL_REVISE_PROMPT_V1,
+        "email_fresh": EMAIL_FRESH_PROMPT_V1,
     },
 }
 
@@ -211,7 +224,7 @@ def get_prompt(version: str, name: str) -> str:
     Args:
         version: Prompt version, for example ``"v1"``.
         name: One of ``"system"``, ``"user"``, ``"email"``,
-            ``"email_angle"``, or ``"email_revise"``.
+            ``"email_angle"``, ``"email_revise"``, or ``"email_fresh"``.
 
     Raises:
         KeyError: If the version or name is unknown.

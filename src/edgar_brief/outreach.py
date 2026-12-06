@@ -366,6 +366,7 @@ def choose_angles(
     company: str,
     fallback_role: str,
     limit: int = 2,
+    used: frozenset[tuple[int, str]] = frozenset(),
 ) -> list[EmailAngle]:
     """Pick up to ``limit`` angles from the verified priorities.
 
@@ -381,6 +382,9 @@ def choose_angles(
         company: Company name, for the plain-words statistic.
         fallback_role: Recipient when the topic names no buyer role.
         limit: Maximum number of angles.
+        used: ``(claim_number, angle label)`` pairs of drafts the
+            seller already has. Other angles are preferred, so asking
+            for new drafts brings up different findings or reasons.
 
     Returns:
         Angles in order of preference; empty if no priority has a
@@ -405,7 +409,7 @@ def choose_angles(
     for depth in range(len(ANGLE_LABELS)):
         for _, priority, check, signal, topic in candidates:
             kinds = angle_kinds(signal)
-            if depth >= len(kinds) or len(angles) >= limit:
+            if depth >= len(kinds):
                 continue
             kind = kinds[depth]
             angles.append(
@@ -422,7 +426,9 @@ def choose_angles(
                     basis=_basis(signal, kind),
                 )
             )
-    return angles
+    # Angles the seller has not seen come first; order is otherwise kept.
+    angles.sort(key=lambda angle: (angle.claim_number, angle.label) in used)
+    return angles[:limit]
 
 
 # --------------------------------------------------------------------------
@@ -570,6 +576,7 @@ def compose_email(
     fiscal_year: int,
     prompt_version: str = "v1",
     max_revisions: int = 1,
+    avoid: tuple[str, ...] = (),
 ) -> OutreachEmail:
     """Write one email for an angle, revising it if it fails review.
 
@@ -584,6 +591,9 @@ def compose_email(
         fiscal_year: Fiscal year of the latest filing.
         prompt_version: Which prompt set to use.
         max_revisions: Rewrites allowed after the first draft.
+        avoid: Earlier drafts the seller wants something different
+            from. The model writes at a low temperature, so without
+            them the same request returns almost the same email.
 
     Returns:
         The email, annotated with its angle and any remaining issues.
@@ -604,6 +614,10 @@ def compose_email(
         topic_name=angle.topic.name,
         topic_description=angle.topic.description,
     )
+    if avoid:
+        instructions += get_prompt(prompt_version, "email_fresh").format(
+            drafts="\n---\n".join(draft.strip() for draft in avoid)
+        )
     email = _framed(parse_email(message_text(chat_model.invoke(instructions))))
     issues = review_email(email)
     for _ in range(max_revisions):

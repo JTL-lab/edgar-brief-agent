@@ -219,6 +219,7 @@ def draft_emails(
     signals: list[dict[str, Any]],
     topics: list[Topic],
     settings: Settings,
+    previous: list[OutreachEmail] | None = None,
 ) -> list[OutreachEmail]:
     """Write the outreach drafts for a verified brief.
 
@@ -234,11 +235,14 @@ def draft_emails(
         signals: Corpus signals for the company (may be empty).
         topics: Advisory catalog.
         settings: Number of variants, revisions, and prompt version.
+        previous: Drafts the seller already has. New drafts prefer
+            other angles and are told not to repeat these.
 
     Returns:
         At least one email, the recommended one first. Each lists any
         figures that are not in the evidence it was written from.
     """
+    previous = previous or []
     latest_year = company["fiscal_years"][0]
     verified = [check for check in checks if check.supported]
     priority_checks = [
@@ -257,6 +261,11 @@ def draft_emails(
         company=company["name"],
         fallback_role=brief.recipient_role,
         limit=settings.email_variants,
+        used=frozenset(
+            (email.claim_number, email.angle)
+            for email in previous
+            if email.claim_number is not None
+        ),
     )
     by_number = {check.number: check for check in checks}
     emails = []
@@ -268,6 +277,7 @@ def draft_emails(
             fiscal_year=latest_year,
             prompt_version=settings.prompt_version,
             max_revisions=settings.email_max_revisions,
+            avoid=tuple(email.body for email in previous),
         )
         check = by_number[angle.claim_number]
         evidence = [check.claim_text, check.quote, angle.evidence]
@@ -323,6 +333,8 @@ def redraft_emails(
     The research is the expensive part (dozens of model calls); the
     emails are a few small ones. This lets a seller ask for fresh
     drafts, or a developer try a new email prompt, at little cost.
+    The new drafts differ from the current ones: other findings or
+    reasons are preferred, and the wording is not repeated.
 
     Returns:
         A copy of ``result`` with new emails.
@@ -335,6 +347,7 @@ def redraft_emails(
         signals=result.signals,
         topics=topics or load_catalog(),
         settings=settings,
+        previous=result.emails,
     )
     return replace(
         result,
