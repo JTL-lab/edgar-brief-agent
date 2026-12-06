@@ -10,9 +10,9 @@ It is searched in the same way.
 
 These tests use the invented Acme and Globex passages and the simple
 word-matching stand-in for the real language model (see
-``conftest.py``). 
+``conftest.py``).
 
-Assumption: because the stand-in matches on shared words, the search 
+Assumption: because the stand-in matches on shared words, the search
 phrases below reuse words from the passage they are meant to find.
 """
 
@@ -117,7 +117,7 @@ def test_load_rejects_wrong_embedder_or_missing_index(
       rebuild.
 
     Why it matters: each model describes text with its own numbers.
-    Mixing two models would quietly return nonsense search results. 
+    Mixing two models would quietly return nonsense search results.
     """
     with pytest.raises(FileNotFoundError):
         VectorIndex.load(tmp_path / "missing", embedder)

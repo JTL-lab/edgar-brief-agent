@@ -7,7 +7,7 @@ chunks, and searches those instead.
 
 These tests use the invented Acme and Globex filings from
 ``conftest.py``, cut with a deliberately tiny size limit (about 40
-tokens, we assume a token is roughly three quarters of a word) so that 
+tokens, we assume a token is roughly three quarters of a word) so that
 even a few sentences produce several passages.
 """
 

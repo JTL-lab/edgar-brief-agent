@@ -1,6 +1,6 @@
 """Download 10-K filings and store their key sections as a tidy table.
 
-The output is one row per (company, fiscal year, section), 
+The output is one row per (company, fiscal year, section),
 written to a Parquet file for efficient proccessing.
 """
 

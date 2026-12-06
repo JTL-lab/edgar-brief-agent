@@ -1,11 +1,11 @@
 """Tests for keeping the AI's working memory within its size limit.
 
 Background: the free AI service(s) used by this project only accepts
-requests up to a certain token size for now. Passages from a filing 
-are inherently long, so after a few searches the conversation will be 
+requests up to a certain token size for now. Passages from a filing
+are inherently long, so after a few searches the conversation will be
 too big to send.
 
-In practice: search results are shown to the AI for one turn, 
+In practice: search results are shown to the AI for one turn,
 then replaced by a one-line reminder. The notes are always kept.
 
 These tests build small pretend conversations and check what the AI

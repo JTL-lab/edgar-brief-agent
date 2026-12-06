@@ -8,7 +8,7 @@ import pandas as pd
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # rough English average, used without a tokenizer
-CHARS_PER_TOKEN = 4 
+CHARS_PER_TOKEN = 4
 
 CHUNK_COLUMNS = [
     "chunk_id",

@@ -3,7 +3,7 @@
 An LLM can produce a convincing quote that is not in the source. This
 module checks each quote against the passages the agent actually
 retrieved, builds a link that opens the filing at the quote, and flags
-specifics (numbers, names) that the cited passage does not contain. 
+specifics (numbers, names) that the cited passage does not contain.
 It uses plain string matching, so results are reproducible and free.
 """
 

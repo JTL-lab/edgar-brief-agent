@@ -1,7 +1,7 @@
 """Tests for the fact-check on every claim in a brief ("grounding").
 
-To safeguard against hallucinations, every statement in a brief must 
-come with a quote, and a plain text comparison checks that the quote 
+To safeguard against hallucinations, every statement in a brief must
+come with a quote, and a plain text comparison checks that the quote
 really appears in the filing. Each claim gets one of three verdicts:
 
 * "verbatim": the quote is in the filing word for word.

@@ -2,7 +2,7 @@
 
 Free inference tiers cap the tokens in a single request (Groq's free
 tier allows 8,000 per minute for the default model, counting the reply
-allowance). 
+allowance).
 
 Therefore, our approach here is the same one a person uses when reading a long
 document: take notes, then put the pages away. The agent records useful
@@ -13,12 +13,15 @@ them. The notes stay, so nothing the brief needs is lost.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+
+logger = logging.getLogger(__name__)
 
 PASSAGE_SEPARATOR = "\n\n---\n\n"
 CHARS_PER_TOKEN = 3.5  # deliberately conservative for English prose
@@ -142,5 +145,12 @@ class ContextBudgetMiddleware(AgentMiddleware):
             request.messages,
             token_budget=self.token_budget,
             search_tool=self.search_tool,
+        )
+        logger.debug(
+            "Request context: about %d tokens before fitting, %d after "
+            "(budget %d)",
+            estimate_tokens(request.messages),
+            estimate_tokens(messages),
+            self.token_budget,
         )
         return handler(request.override(messages=messages))

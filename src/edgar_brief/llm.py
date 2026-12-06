@@ -10,7 +10,9 @@ from __future__ import annotations
 import os
 import re
 from typing import Any
+
 from langchain_core.language_models import BaseChatModel
+
 from edgar_brief.config import Settings
 
 
