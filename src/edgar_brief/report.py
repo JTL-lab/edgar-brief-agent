@@ -11,10 +11,12 @@ from __future__ import annotations
 import html
 import json
 from pathlib import Path
+from typing import Any
 
+from edgar_brief.analytics.signals import describe_signal, signal_for
 from edgar_brief.catalog import Topic
 from edgar_brief.grounding import locate_quote
-from edgar_brief.schemas import BriefResult, EvidenceCheck
+from edgar_brief.schemas import BriefResult, EvidenceCheck, OutreachEmail
 
 STATUS_LABELS = {
     "verbatim": "Verified word for word",
@@ -70,6 +72,81 @@ def _caution(check: EvidenceCheck) -> list[str]:
             f"- Check before use: not found in the cited passage: {terms}"
         )
     return notes
+
+
+def _signal_note(
+    topic_ids: list[str], signals: list[dict[str, Any]]
+) -> list[str]:
+    """One line of corpus statistics for a priority, if available."""
+    signal = signal_for(topic_ids, signals)
+    if signal is None:
+        return []
+    return [
+        f"- **Data signal ({signal['topic_name']}):** "
+        f"{describe_signal(signal)}"
+    ]
+
+
+def _signals_section(signals: list[dict[str, Any]]) -> list[str]:
+    """Table of the corpus statistics behind the brief."""
+    if not signals:
+        return []
+    first = signals[0]
+    lines = [
+        "",
+        "## Risk-language signals",
+        "",
+        f"Computed from the FY{first['fiscal_year']} risk section and "
+        f"compared with {first['n_peers']} peers in "
+        f"{first['peer_group']}. These are statistics about the "
+        "filing's text, calculated without a language model.",
+        "",
+        "| Rank | Topic | Share of risk text | Peer median | Peer rank "
+        "| New wording | Score |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for signal in signals:
+        share = signal["share"]
+        changed = (
+            f"{signal['changed_share'] / share:.0%}"
+            if signal["has_prior_year"] and share
+            else "n/a"
+        )
+        lines.append(
+            f"| {int(signal['rank'])} | {signal['topic_name']} "
+            f"| {share:.1%} | {signal['peer_median']:.1%} "
+            f"| {signal['peer_rank']} of {signal['n_peers'] + 1} "
+            f"| {changed} | {signal['score']:.2f} |"
+        )
+    return lines
+
+
+def _email_section(
+    email: OutreachEmail, fallback_role: str, *, alternative: bool
+) -> list[str]:
+    """One email draft with the reasoning a seller needs to trust it."""
+    lines = [""]
+    if alternative:
+        label = " · ".join(p for p in (email.topic, email.angle) if p)
+        lines += [f"### Alternative: {label or 'another angle'}", ""]
+    lines += [
+        f"**To:** {email.recipient_role or fallback_role}  ",
+        f"**Subject:** {email.subject}",
+        "",
+        email.body,
+    ]
+    notes = []
+    if email.basis:
+        cited = f" [{email.claim_number}]" if email.claim_number else ""
+        notes.append(f"Why this angle ({email.angle}): {email.basis}{cited}")
+    if email.unsourced_numbers:
+        flagged = ", ".join(email.unsourced_numbers)
+        notes.append(
+            "Check before sending: these numbers are not in the cited "
+            f"evidence: {flagged}"
+        )
+    notes += [f"Style check: {issue}" for issue in email.issues]
+    return lines + [line for note in notes for line in ("", f"_{note}_")]
 
 
 def render_markdown(result: BriefResult, topics: list[Topic]) -> str:
@@ -135,6 +212,7 @@ def render_markdown(result: BriefResult, topics: list[Topic]) -> str:
             "",
             f"- **Source:** {source_label(check)}",
             *_caution(check),
+            *_signal_note(priority.recommended_topic_ids, result.signals),
             f"- **Recommended topics:** {'; '.join(names) or 'none'}",
             f"- **Why:** {priority.topic_rationale}",
         ]
@@ -150,22 +228,13 @@ def render_markdown(result: BriefResult, topics: list[Topic]) -> str:
             lines.append(f"- {statement.text} {_marker(check)}")
             lines += [f"  {note}" for note in _caution(check)]
 
-    lines += [
-        "",
-        "## Draft outreach email",
-        "",
-        f"**To:** {brief.recipient_role}  ",
-        f"**Subject:** {result.email.subject}",
-        "",
-        result.email.body,
-    ]
-    if result.email_flags:
-        flagged = ", ".join(result.email_flags)
-        lines += [
-            "",
-            f"_Check before sending: these numbers are not in the cited "
-            f"evidence: {flagged}_",
-        ]
+    lines += _signals_section(result.signals)
+
+    lines += ["", "## Draft outreach email"]
+    for position, email in enumerate(result.emails):
+        lines += _email_section(
+            email, brief.recipient_role, alternative=position > 0
+        )
 
     lines += ["", "## Sources", ""]
     for check in result.checks:
