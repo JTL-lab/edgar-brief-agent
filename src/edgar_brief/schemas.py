@@ -101,10 +101,33 @@ class AccountBrief(BaseModel):
 
 
 class OutreachEmail(BaseModel):
-    """A drafted first-touch email."""
+    """A drafted first-touch email and the reasoning behind it.
+
+    Only ``subject`` and ``body`` are meant to be sent. The other
+    fields tell the seller why the draft says what it says.
+
+    Attributes:
+        subject: Subject line.
+        body: Email text, including greeting and sign-off.
+        recipient_role: Who the draft is addressed to.
+        angle: Short label for why this finding leads the email.
+        topic: Name of the advisory topic the draft positions.
+        basis: The finding and statistic the draft is built on.
+        claim_number: Citation number of the finding in the brief.
+        issues: Style problems that remained after revision.
+        unsourced_numbers: Figures in the draft that are not in the
+            evidence it was written from.
+    """
 
     subject: str
     body: str
+    recipient_role: str = ""
+    angle: str = ""
+    topic: str = ""
+    basis: str = ""
+    claim_number: int | None = None
+    issues: list[str] = Field(default_factory=list)
+    unsourced_numbers: list[str] = Field(default_factory=list)
 
 
 class EvidenceCheck(BaseModel):
@@ -167,13 +190,17 @@ class BriefResult:
         company: Name, ticker, CIK, industry, and fiscal years covered.
         brief: The brief as shown to the user. Under the ``drop``
             policy, claims with unverified quotes have been removed.
-        email: The drafted outreach email.
+        email: The recommended outreach email.
+        email_alternatives: Other drafts, each built on a different
+            angle, for the seller to choose from.
         checks: One citation record per claim the model made, including
             any that were removed.
         email_flags: Numbers in the email that are not in the evidence.
         passages: Retrieved passages keyed by ``passage_id``.
         tool_calls: Ordered trace of the agent's tool use.
         metadata: Settings that produced this result, for reproducibility.
+        signals: Corpus statistics shown to the agent (top topics by
+            priority score); empty if no analytics were available.
     """
 
     company: dict[str, Any]
@@ -184,6 +211,13 @@ class BriefResult:
     passages: dict[str, dict[str, Any]] = field(default_factory=dict)
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
+    signals: list[dict[str, Any]] = field(default_factory=list)
+    email_alternatives: list[OutreachEmail] = field(default_factory=list)
+
+    @property
+    def emails(self) -> list[OutreachEmail]:
+        """Every draft, recommended one first."""
+        return [self.email, *self.email_alternatives]
 
     @property
     def grounded_share(self) -> float:
@@ -216,6 +250,10 @@ class BriefResult:
             "passages": self.passages,
             "tool_calls": self.tool_calls,
             "metadata": self.metadata,
+            "signals": self.signals,
+            "email_alternatives": [
+                email.model_dump() for email in self.email_alternatives
+            ],
         }
 
     @classmethod
@@ -230,4 +268,9 @@ class BriefResult:
             passages=data.get("passages", {}),
             tool_calls=data.get("tool_calls", []),
             metadata=data.get("metadata", {}),
+            signals=data.get("signals", []),
+            email_alternatives=[
+                OutreachEmail.model_validate(email)
+                for email in data.get("email_alternatives", [])
+            ],
         )

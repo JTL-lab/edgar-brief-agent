@@ -1,5 +1,8 @@
-"""Advisory topic catalog, i.e. framing info extracted 
-from content in terms of what a seller could offer a prospect."""
+"""Advisory topic catalog.
+
+I.e. framing info extracted from content in terms of what a seller
+could offer a prospect.
+"""
 
 from __future__ import annotations
 
@@ -23,12 +26,15 @@ class Topic:
         name: Display name.
         category: Broad practice area.
         description: Two sentences on what the topic covers.
+        buyer_role: The executive who usually owns the topic, used to
+            address an outreach email. Optional in a custom catalog.
     """
 
     id: str
     name: str
     category: str
     description: str
+    buyer_role: str = ""
 
 
 def load_catalog(path: Path | None = None) -> list[Topic]:
