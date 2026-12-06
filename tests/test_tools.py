@@ -12,7 +12,7 @@ covers the small helper that drafts the outreach email, and the code
 that connects to the AI service, including how errors from that
 service are handled.
 
-This test framework is set up so that no real agent or internet connection 
+This test framework is set up so that no real agent or internet connection
 is used. Searches run on the invented Acme and Globex passages from ``conftest.py``.
 """
 
@@ -150,7 +150,11 @@ def test_save_evidence_accepts_exact_quotes_only(tools, session):
     the lidar supplier is on record. Then four attempts to save a note:
 
     1. A reworded version of the passage: refused, with a reminder
-       that quotes must be word for word.
+       that quotes must be word for word. The refusal also shows the
+       nearest real sentence from the passage. This matters because
+       the passage has usually been cleared from the AI's view by
+       then; in a live run without this help, the AI could not retry
+       and wasted its remaining searches.
     2. A quote of 61 words: refused as too long (the limit is 60).
     3. A quote attributed to a passage that does not exist: refused.
 
@@ -174,6 +178,9 @@ def test_save_evidence_accepts_exact_quotes_only(tools, session):
         }
     )
     assert "Not saved" in rejected and "word for word" in rejected
+    # The rejection quotes the passage's own closest sentence, so the
+    # AI can copy it exactly without spending another search.
+    assert "single supplier of lidar sensors" in rejected
     too_long = save.invoke(
         {"passage_id": passage_id, "quote": "word " * 61, "shows": "x"}
     )
@@ -421,3 +428,27 @@ def test_explain_llm_error_translates_free_tier_limits():
     too_large = RuntimeError("413 Request too large for model")
     assert "CONTEXT_TOKEN_BUDGET" in explain_llm_error(too_large, "m")
     assert explain_llm_error(RuntimeError("401 invalid key"), "m") is None
+
+
+def test_repeated_search_shows_new_passages_first(
+    session, filing_index, embedder
+):
+    """Asking the same question twice brings up passages not yet seen.
+
+    Seen in live runs: the AI often repeats a search with almost the
+    same words. If the same top passages came back each time, the
+    repeat would teach it nothing and use up one of its few searches.
+
+    What is checked, with two passages returned per search: the second
+    identical search returns passages that were not in the first
+    result (there are enough unseen Acme passages to fill it).
+    """
+    topic_index = build_topic_index(load_catalog(), embedder)
+    search = build_tools(session, filing_index, topic_index, retrieval_k=2)[0]
+    search.invoke({"query": "risks to the business"})
+    first = set(session.passages)
+    assert len(first) == 2
+
+    output = search.invoke({"query": "risks to the business"})
+    assert not any(passage_id in output for passage_id in first)
+    assert len(session.passages) == 4

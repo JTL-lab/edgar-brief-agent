@@ -60,6 +60,20 @@ If the filing passages do not support {n_priorities} distinct \
 priorities, return fewer rather than inventing one.\
 """
 
+# Appended to the system prompt only when corpus signals exist for the
+# company, so the base prompt still works for a company with none.
+SIGNALS_ADDENDUM = """
+
+Start by calling get_account_signals once. It ranks advisory topics by \
+how much this company's risk section stresses them, compared with \
+industry peers and with its own filing last year. Use the top-ranked \
+topics to decide what to search for, and prefer them as priorities \
+when the filing passages support them. You may recommend a topic id \
+from that list without looking it up again. Do not repeat the \
+statistics in your statements: they are added to the brief \
+automatically, next to each priority.\
+"""
+
 USER_PROMPT_V1 = """\
 Prepare an account brief for {company} (ticker {ticker}, industry: \
 {industry}). Fiscal years available in the filing index: {fiscal_years}. \
@@ -97,11 +111,84 @@ Subject: <subject line>
 <email body>\
 """
 
+# The main email prompt. It is given one finding and one reason that
+# finding stands out (both chosen by code, see outreach.py), and asks
+# for a fixed sequence of moves. The older prompt above lists every
+# finding with its quote, which produced emails that read as a string
+# of quotations; it is kept as the fallback and as a baseline.
+EMAIL_ANGLE_PROMPT_V1 = """\
+You are an account executive at an advisory firm, writing a first \
+email to the {recipient_role} at {company}. They do not know you. \
+Write the way a thoughtful person writes to a peer: plain, specific, \
+and brief.
+
+What you know. Use nothing else about the company:
+- Finding from their fiscal year {fiscal_year} annual report: {statement}
+- Their own wording: "{quote}"
+{evidence_line}\
+- What we advise on: {topic_name}. {topic_description}
+
+Write the email as two or three short paragraphs of prose that make \
+these four moves in order:
+1. Observation. Open with the finding in your own words, addressed to \
+them ("you", "your"). {evidence_instruction}
+2. Implication. Say why this is hard, or what decision it forces, and \
+ask one genuine question they would find worth answering.
+3. Bridge. One sentence on how we work with companies on \
+{topic_name}. Describe the kind of help, not results.
+4. Ask. One relaxed sentence asking for 20 minutes. Do not write \
+"no pressure".
+
+Style:
+- 80 to 120 words between the greeting and the sign-off.
+- Paraphrase. Quote at most one phrase of their wording, 12 words or \
+fewer, and only if it is striking. Otherwise use no quotation marks.
+- Vary the sentence length, and include at least one short sentence.
+- Use "you" more than "we". No lists, headings, or bold text.
+- Do not open with "I hope", "My name is", "I am writing", or a \
+compliment. Do not use these words: additionally, furthermore, \
+moreover, leverage, synergy, robust, landscape, cutting-edge, "reach \
+out", "touch base".
+- Add no figures, dates, names, client results, or statistics beyond \
+those given above.
+- Refer to the document at most once, as "your fiscal year \
+{fiscal_year} annual report".
+- Begin with "Hi [First Name]," and end with "[Your Name]" on its own \
+line. Keep both placeholders exactly as written, brackets included; \
+the sender fills them in.
+- Subject line: 3 to 7 words about the observation, in sentence case.
+
+Format your reply exactly like this and include nothing else:
+Subject: <subject line>
+
+<email body>\
+"""
+
+# Sent when a draft fails the automatic style checks. The original
+# instructions are repeated so the rewrite still has the facts.
+EMAIL_REVISE_PROMPT_V1 = """\
+{instructions}
+
+Here is a draft that does not yet meet the brief:
+---
+Subject: {subject}
+
+{body}
+---
+Problems to fix:
+{issues}
+
+Rewrite the email so that every problem is fixed. Keep what already \
+works. Use the same reply format.\
+"""
+
 PROMPTS: dict[str, dict[str, str]] = {
     "v1": {
         "system": SYSTEM_PROMPT_V1,
         "user": USER_PROMPT_V1,
         "email": EMAIL_PROMPT_V1,
+        "email_angle": EMAIL_ANGLE_PROMPT_V1,
+        "email_revise": EMAIL_REVISE_PROMPT_V1,
     },
 }
 
@@ -111,7 +198,8 @@ def get_prompt(version: str, name: str) -> str:
 
     Args:
         version: Prompt version, for example ``"v1"``.
-        name: One of ``"system"``, ``"user"``, or ``"email"``.
+        name: One of ``"system"``, ``"user"``, ``"email"``,
+            ``"email_angle"``, or ``"email_revise"``.
 
     Raises:
         KeyError: If the version or name is unknown.

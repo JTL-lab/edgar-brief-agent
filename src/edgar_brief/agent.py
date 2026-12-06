@@ -20,7 +20,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import BaseTool
 
 from edgar_brief.context import ContextBudgetMiddleware
-from edgar_brief.prompts import get_prompt
+from edgar_brief.prompts import SIGNALS_ADDENDUM, get_prompt
 from edgar_brief.schemas import AccountBrief
 
 logger = logging.getLogger(__name__)
@@ -180,11 +180,13 @@ def build_agent(
         n_priorities=n_priorities, max_searches=max_searches
     )
     # Open models occasionally emit a malformed tool call, which the
-    # provider rejects. 
+    # provider rejects.
     # First try to repair it from the error response (free and instant)
     # If it cannot be repaired, ask the model again.
     # The first middleware in the list is the outermost.
     tool_names = [tool.name for tool in tools] + [AccountBrief.__name__]
+    if "get_account_signals" in tool_names:
+        system_prompt += SIGNALS_ADDENDUM
     middleware: list[Any] = [
         ModelRetryMiddleware(
             max_retries=2,

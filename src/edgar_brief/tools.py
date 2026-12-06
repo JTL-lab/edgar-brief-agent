@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
+
 from langchain_core.tools import BaseTool, tool
+
 from edgar_brief.context import PASSAGE_SEPARATOR
 from edgar_brief.grounding import quote_coverage
 from edgar_brief.index import SearchHit, VectorIndex
@@ -15,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 MAX_QUOTE_WORDS = 60  # prompt asks for 40; allow some slack
 _NO_FILTER_WORDS = {"", "any", "all", "none", "null"}
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
 @dataclass
@@ -33,6 +37,8 @@ class BriefSession:
         topics_seen: Catalog topics returned so far, keyed by id.
         evidence: Quotes the agent saved as notes, in order.
         searches: Number of filing searches run so far.
+        signals: Corpus statistics for this company (see
+            :mod:`edgar_brief.analytics`), if any were computed.
     """
 
     cik: int
@@ -41,6 +47,7 @@ class BriefSession:
     topics_seen: dict[str, dict[str, Any]] = field(default_factory=dict)
     evidence: list[dict[str, str]] = field(default_factory=list)
     searches: int = 0
+    signals: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _clean_filter(value: Any) -> Any:
@@ -48,6 +55,24 @@ def _clean_filter(value: Any) -> Any:
     if isinstance(value, str) and value.strip().lower() in _NO_FILTER_WORDS:
         return None
     return value
+
+
+def closest_sentences(quote: str, passage: str, n: int = 2) -> str:
+    """Return the passage sentences that share the most words with a quote.
+
+    Sent back with a rejected quote. By then the passage has usually
+    been cleared from the model's view, so without this it could only
+    search again; with it, it can copy the exact wording and retry.
+    """
+    wanted = set(re.findall(r"\w+", quote.lower()))
+    sentences = [s.strip() for s in _SENTENCE_END.split(passage) if s.strip()]
+    ranked = sorted(
+        range(len(sentences)),
+        key=lambda i: (
+            -len(wanted & set(re.findall(r"\w+", sentences[i].lower())))
+        ),
+    )
+    return " ".join(sentences[i] for i in sorted(ranked[:n]))
 
 
 def format_passages(hits: list[SearchHit]) -> str:
@@ -73,6 +98,29 @@ def format_topics(hits: list[SearchHit]) -> str:
     )
 
 
+def format_signals(company: str, signals: list[dict[str, Any]]) -> str:
+    """Render the company's corpus signals for the model.
+
+    Kept to one short line per topic: this text stays in the model's
+    context for the whole run, and context is the scarce resource.
+    """
+    lines = [f"Topics that stand out in {company}'s risk section:"]
+    for signal in signals:
+        line = (
+            f"{int(signal['rank'])}. [topic_id: {signal['topic_id']}] "
+            f"{signal['topic_name']}: {signal['share']:.0%} of risk text "
+            f"vs peer median {signal['peer_median']:.0%}"
+        )
+        if signal["has_prior_year"] and signal["share"]:
+            changed = signal["changed_share"] / signal["share"]
+            line += f"; {changed:.0%} new wording this year"
+        lines.append(line)
+    lines.append(
+        "Statistics only, not evidence: search the filing for quotes."
+    )
+    return "\n".join(lines)
+
+
 def build_tools(
     session: BriefSession,
     filing_index: VectorIndex,
@@ -95,7 +143,9 @@ def build_tools(
             never writes the brief.
 
     Returns:
-        ``[search_filing, save_evidence, search_advisory_topics]``.
+        ``[search_filing, save_evidence, search_advisory_topics]``,
+        plus ``get_account_signals`` first if ``session.signals`` is
+        not empty.
     """
 
     @tool
@@ -132,15 +182,21 @@ def build_tools(
             except (TypeError, ValueError):
                 return "fiscal_year must be a four-digit year like 2025."
 
+        # Ask for extra hits, then put passages the model has not seen
+        # first. Models often repeat a similar query; without this a
+        # repeat returns the same passages and wastes a search.
         hits = filing_index.search(
             query,
-            k=retrieval_k,
+            k=retrieval_k + len(session.passages),
             filters={
                 "cik": session.cik,
                 "section": section,
                 "fiscal_year": fiscal_year,
             },
         )
+        hits = sorted(
+            hits, key=lambda hit: hit.record["chunk_id"] in session.passages
+        )[:retrieval_k]
         if not hits:
             return (
                 "No passages matched those filters. Try again without "
@@ -154,9 +210,10 @@ def build_tools(
             session.passages[hit.record["chunk_id"]] = hit.record
         return format_passages(hits) + (
             f"\n\n[Search {session.searches} of {max_searches}. These "
-            "passages are cleared after your next step. Call "
-            "save_evidence now, in this step, for each quote you may "
-            "want to use. You can save several quotes at once.]"
+            "passages are cleared after your next step and are not "
+            "shown again by later searches. Call save_evidence now, in "
+            "this step, for each quote you may want to use. You can "
+            "save several quotes at once.]"
         )
 
     @tool
@@ -176,20 +233,28 @@ def build_tools(
         """
         passage = session.passages.get(passage_id.strip())
         if passage is None:
+            logger.info("Evidence rejected: unknown passage %s", passage_id)
             return (
                 f"Not saved: no passage with id '{passage_id}' has been "
                 "retrieved. Use a passage_id from search_filing results."
             )
         if len(quote.split()) > MAX_QUOTE_WORDS:
+            logger.info("Evidence rejected: quote too long")
             return (
                 "Not saved: the quote is too long. Save only the one "
-                "sentence (at most 40 words) that best makes the point."
+                "sentence (at most 40 words) that best makes the point. "
+                "The closest text in that passage is:\n"
+                f'"{closest_sentences(quote, passage["text"])}"'
             )
         if quote_coverage(quote, passage["text"]) < 1.0:
+            logger.info("Evidence rejected: not verbatim: %.80s", quote)
             return (
                 "Not saved: that quote is not in the passage word for "
-                "word. Copy one continuous run of text exactly, without "
-                "paraphrasing or ellipses, and try again."
+                "word. Do not paraphrase or use ellipses. The closest "
+                "text in that passage is:\n"
+                f'"{closest_sentences(quote, passage["text"])}"\n'
+                "Copy one sentence from it exactly and call "
+                "save_evidence again now. Do not search again for this."
             )
         session.evidence.append(
             {"passage_id": passage_id.strip(), "quote": quote, "shows": shows}
@@ -213,4 +278,16 @@ def build_tools(
             session.topics_seen[hit.record["id"]] = hit.record
         return format_topics(hits)
 
-    return [search_filing, save_evidence, search_advisory_topics]
+    @tool
+    def get_account_signals() -> str:
+        """Get statistics on which topics this company's risk section stresses.
+
+        Shows the advisory topics that stand out in the company's 10-K
+        risk section compared with industry peers and with its own
+        filing last year. Call this once, before searching.
+        """
+        logger.info("Signals shown: %d topics", len(session.signals))
+        return format_signals(session.company, session.signals)
+
+    tools = [search_filing, save_evidence, search_advisory_topics]
+    return [get_account_signals, *tools] if session.signals else tools
