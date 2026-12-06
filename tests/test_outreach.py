@@ -24,6 +24,7 @@ from edgar_brief.outreach import (
     choose_angles,
     compose_email,
     plain_statistic,
+    remove_dashes,
     review_email,
     standardize_frame,
 )
@@ -206,6 +207,48 @@ def test_choose_angles_leads_with_the_strongest_priority():
     assert [a.claim_number for a in only] == [4]
 
 
+def test_choose_angles_prefers_angles_the_seller_has_not_seen():
+    """Asking for new drafts brings up different findings, not the same ones.
+
+    Found in use: clicking "Write new drafts" returned almost the same
+    emails, because the same findings were chosen again.
+
+    Setup: the two priorities from the previous test. The seller
+    already has a draft on the supply-chain finding that leads with
+    the comparison against peers.
+
+    What is checked: the next pair of angles starts with ones the
+    seller has not seen (cybersecurity, and supply chain for a
+    different reason), and the one already used is no longer among
+    them.
+    """
+    priorities = [
+        priority("Cyber threats", "cybersecurity", 3),
+        priority("Single supplier", "supply-chain-resilience", 4),
+    ]
+    signals = [
+        signal(score=0.7, rank=2),
+        signal(
+            topic_id="supply-chain-resilience",
+            topic_name="Supply Chain Resilience",
+            score=0.95,
+        ),
+    ]
+    used = frozenset({(4, "Stands out against peers")})
+    angles = choose_angles(
+        priorities,
+        signals,
+        TOPICS,
+        company="Acme",
+        fallback_role="CEO",
+        used=used,
+    )
+    assert [(a.claim_number, a.label) for a in angles] == [
+        (3, "Stands out against peers"),
+        (4, "New this year"),
+    ]
+
+
 def test_review_email_passes_a_fluent_draft_and_explains_a_stilted_one():
     """The style check tells a natural email from a stilted one.
 
@@ -233,6 +276,71 @@ def test_review_email_passes_a_fluent_draft_and_explains_a_stilted_one():
     long_sentence = "You " + "really " * 40 + "should call. Why not?"
     wordy = review_email(OutreachEmail(subject="s", body=long_sentence))
     assert any("One sentence has 43 words" in issue for issue in wordy)
+
+
+def issues_for(sentence):
+    """Style problems found when one sentence is added to the good email."""
+    body = GOOD_BODY.replace("That stood out.", sentence)
+    return " ".join(review_email(OutreachEmail(subject="s", body=body)))
+
+
+def test_review_email_flags_marks_of_machine_written_text():
+    """Habits that make text read as machine-written are caught.
+
+    Readers have learned to spot certain habits of AI writing, and an
+    email that shows them is likely to be ignored. Each habit below is
+    planted, one at a time, in an otherwise good email.
+
+    What is checked: each of these is reported with an instruction on
+    how to fix it.
+
+    * A long dash, and a hyphenated word such as "20-minute".
+    * A "not just X but Y" contrast, and "rather than".
+    * A list of three things.
+    * Buzzwords ("delve", "underscores"), inflated importance
+      ("crucial"), and explaining the obvious ("which shows").
+
+    And one thing that must not be reported: a hyphen inside a
+    quotation from the filing, because the company's own words are
+    never altered.
+    """
+    assert "dash and hyphen" in issues_for("That stood out — a lot.")
+    assert "dash and hyphen" in issues_for("A 20-minute call would help.")
+    assert "contrast" in issues_for("It is not just a cost, it is a risk.")
+    assert "contrast" in issues_for("You buy rather than build.")
+    assert "list of three" in issues_for("It touches cost, speed, and safety.")
+    words = issues_for(
+        "We delve into this, which shows it is crucial and underscores it."
+    )
+    for word in ("delve", "which shows", "crucial", "underscores"):
+        assert word in words
+
+    quoted = issues_for('You call it "a well-known risk" yourself.')
+    assert "dash and hyphen" not in quoted
+
+
+def test_remove_dashes_guarantees_none_are_left():
+    """No dash or hyphen can reach the seller, whatever the AI writes.
+
+    The AI is asked to avoid them and asked again if it does not. This
+    is the final safety net, applied by the project itself.
+
+    What is checked:
+
+    * A long dash becomes a comma.
+    * A hyphenated word becomes two words, and a range such as "3-5"
+      becomes "3 to 5".
+    * Words inside quotation marks are left exactly as the company
+      wrote them, and the "[First Name]" placeholder is untouched.
+    """
+    cleaned = remove_dashes(
+        "Hi [First Name], we saw “a well-known risk” here — a tough "
+        "trade-off for a 20-minute call in 3-5 days."
+    )
+    assert cleaned == (
+        "Hi [First Name], we saw “a well-known risk” here, a tough "
+        "trade off for a 20 minute call in 3 to 5 days."
+    )
 
 
 def test_standardize_frame_removes_invented_names():
@@ -333,6 +441,31 @@ def test_compose_email_keeps_the_first_draft_if_the_rewrite_is_worse():
     assert clean.calls == 1
 
 
+def test_compose_email_strips_dashes_the_ai_refuses_to_drop():
+    """If the AI keeps using a dash after being asked not to, it is removed.
+
+    Setup: the pretend AI writes the good email with a long dash in
+    it, and gives the same answer each time it is asked to fix it.
+
+    What is checked: the AI is asked three times in all (the first
+    draft and the two rewrites allowed), and the email handed to the
+    seller has a comma where the dash was and no remaining problems.
+    """
+    dashed = GOOD_BODY.replace("That stood out.", "That stood out — a lot.")
+    model = ScriptedChatModel(responses=[reply(dashed)])
+    email = compose_email(
+        model,
+        make_angle(),
+        company="Acme",
+        fiscal_year=2025,
+        max_revisions=2,
+    )
+    assert model.calls == 3
+    assert "—" not in email.body
+    assert "That stood out, a lot." in email.body
+    assert email.issues == []
+
+
 def test_redraft_emails_rewrites_without_repeating_the_research(
     settings, filing_index
 ):
@@ -348,6 +481,8 @@ def test_redraft_emails_rewrites_without_repeating_the_research(
     What is checked:
 
     * Only one AI request is made (the email; no research steps).
+    * That request includes the current draft with an instruction to
+      write something different, so the new draft is not a repeat.
     * The brief's claims and fact-check results are untouched.
     * The new email replaces the old one, and the saved report shows
       it together with the reason for its angle.
@@ -362,8 +497,18 @@ def test_redraft_emails_rewrites_without_repeating_the_research(
         filing_index=filing_index,
         chat_model=scripted_model(mdna_id),
     )
-    writer = ScriptedChatModel(responses=[reply(GOOD_BODY)])
+    seen = []
+
+    class Recorder(ScriptedChatModel):
+        def _generate(self, messages, *args, **kwargs):
+            seen.append(messages[0].content)
+            return super()._generate(messages, *args, **kwargs)
+
+    writer = Recorder(responses=[reply(GOOD_BODY)])
     updated = redraft_emails(result, settings, chat_model=writer)
+    # The AI is shown the current draft and told to write something else.
+    assert "wants something different" in seen[0]
+    assert "Peers saved 30%" in seen[0]
 
     assert writer.calls == 1
     assert updated.checks == result.checks
