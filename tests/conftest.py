@@ -2,7 +2,7 @@
 
 Every test follows the same three steps: set up a small, made-up
 situation, run one piece of the project on it, and then ``assert``
-that the outcome is what we expect. 
+that the outcome is what we expect.
 
 The real project talks to three outside services: the SEC website, an
 embedding model (which turns text into numbers), and a language model
@@ -82,7 +82,10 @@ class HashingEmbedder:
 class ScriptedChatModel(BaseChatModel):
     """Stand-in for the AI: replays a fixed list of responses in order.
 
-    ``calls`` counts how many replies have been used so far.
+    ``calls`` counts how many times it has been asked. Once the list
+    is used up it keeps giving its last reply, which is how the tests
+    imitate an AI that is asked to improve an email and hands back
+    the same text.
     """
 
     responses: list[AIMessage]
@@ -104,7 +107,7 @@ class ScriptedChatModel(BaseChatModel):
         **kwargs: Any,
     ) -> ChatResult:
         """Return the next scripted reply, whatever was asked."""
-        message = self.responses[self.calls]
+        message = self.responses[min(self.calls, len(self.responses) - 1)]
         self.calls += 1
         return ChatResult(generations=[ChatGeneration(message=message)])
 

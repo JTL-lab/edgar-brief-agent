@@ -4,10 +4,10 @@
 including researching the filing, writing a brief, every claim is
 fact-checked, the email is drafted, and the report is produced.
 
-The agent here is replaced by a stand-in that reads its replies from 
-a script (see ``ScriptedChatModel`` in ``conftest.py``) to test potential 
-failure modes (e.g. two invented quotes, a made-up advisory topic, a wrong 
-citation, an unsourced number in the email) so we can confirm that all are 
+The agent here is replaced by a stand-in that reads its replies from
+a script (see ``ScriptedChatModel`` in ``conftest.py``) to test potential
+failure modes (e.g. two invented quotes, a made-up advisory topic, a wrong
+citation, an unsourced number in the email) so we can confirm that all are
 caught.
 
 The company is the invented "Acme Robotics" from ``conftest.py``.
@@ -58,7 +58,7 @@ def brief_args(passage_id):
     5. Change since last year: genuine quote, but citing a passage id
        that does not exist ("wrong-id").
 
-    expectec result: 
+    expectec result:
      - verify claims 1, 3 and 5
      - reject claims 2 and 4
      - repair the citation on 5.
@@ -286,38 +286,52 @@ def test_email_is_built_from_verified_claims_only(
     """The outreach email cannot repeat a claim that failed the check.
 
     The email is written after the fact-check, and the AI is given
-    only the claims that passed.
+    only one verified finding to build on.
 
     How: a recording version of the pretend AI lets us read the
-    instructions it was sent for the email.
+    instructions it was sent for the email. The pretend AI gives the
+    same short email every time it is asked, so the project asks once
+    for a rewrite and then keeps what it has.
 
     What is checked:
 
-    * The instructions name the recipient, the company and the fiscal
-      year.
+    * The instructions name the company and the fiscal year, and are
+      addressed to the executive who owns the recommended topic (for
+      cloud costs, the Chief Information Officer).
     * They include the verified priority and its genuine quote.
     * They do not include the rejected "Growth through deals" claim or
       the made-up topic.
+    * The rewrite request lists what was wrong with the first draft
+      (it was too short).
     * In the finished email, the unsourced figure "30" is flagged for
       the seller to check. "2025" and "20" are not flagged, because
       the fiscal year and the meeting length are expected.
+    * The greeting and sign-off are the placeholders the seller fills
+      in, even though the pretend AI did not write a greeting.
     """
     model = PromptRecorder(responses=scripted_model(mdna_id).responses)
     model.prompts.clear()
     result = generate_brief(
         "ACME", settings, filing_index=filing_index, chat_model=model
     )
-    # The last thing the AI was told is the email-writing request.
+    # The last thing the AI was told is the request to improve the email,
+    # which repeats the original email-writing instructions.
     email_prompt = model.prompts[-1]
 
-    assert "Chief Financial Officer at Acme Robotics Inc" in email_prompt
+    assert "Chief Information Officer at Acme Robotics Inc" in email_prompt
     assert "fiscal year 2025 annual report" in email_prompt
     assert "Model training is squeezing gross margin." in email_prompt
     assert REAL_QUOTE in email_prompt
     assert "Growth through deals" not in email_prompt  # dropped claim
     assert "made-up-topic" not in email_prompt
+    assert "Too short" in email_prompt
     assert result.email.subject == "Your cloud costs"
+    assert result.email.recipient_role == "Chief Information Officer"
+    assert result.email.angle == "From the filing"
     assert result.email_flags == ["30"]  # 2025 and 20 are expected
+    assert result.email.body.startswith("Hi [First Name],")
+    assert result.email.body.endswith("[Your Name]")
+    assert result.email_alternatives == []  # only one verified priority
 
 
 def test_model_stops_seeing_old_search_results(
@@ -530,8 +544,9 @@ def test_report_cites_every_claim_and_lists_sources(result, tmp_path):
     * A Sources section lists each citation with a link to open the
       filing at the quote, and notes the citation that was corrected.
     * A "Removed claims" section lists what was taken out.
-    * The email section names the recipient and warns about the
-      unsourced figure "30".
+    * The email section names the recipient (the executive who owns
+      the recommended topic), says why the email leads with this
+      finding, and warns about the unsourced figure "30".
 
     Saving and reopening is also checked:
 
@@ -562,7 +577,8 @@ def test_report_cites_every_claim_and_lists_sources(result, tmp_path):
     assert "passage reference corrected automatically" in markdown
     assert "## Removed claims" in markdown
     assert "Acme is the market leader in Europe." in markdown
-    assert "**To:** Chief Financial Officer" in markdown
+    assert "**To:** Chief Information Officer" in markdown
+    assert "Why this angle (From the filing)" in markdown
     assert "these numbers are not in the cited evidence: 30" in markdown
 
     md_path, json_path = save_brief(result, topics, tmp_path)
