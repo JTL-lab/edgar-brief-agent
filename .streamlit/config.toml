@@ -1,0 +1,45 @@
+# Look and feel of the Streamlit app. Colours and shapes are set here
+# so the Python code only has to describe layout.
+
+[theme]
+font = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif"
+headingFont = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif"
+headingFontWeights = 650
+headingFontSizes = ["2rem", "1.4rem", "1.15rem", "1rem"]
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+showWidgetBorder = true
+showSidebarBorder = true
+metricValueFontSize = "1.7rem"
+metricValueFontWeight = 650
+linkUnderline = false
+# Series colours: slots 1 and 2 of a palette checked for colour-blind
+# separation (company = blue, peers = orange).
+chartCategoricalColors = ["#257de0", "#f47230"]
+
+[theme.light]
+primaryColor = "#2456d6"
+backgroundColor = "#f6f7fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#141a2b"
+borderColor = "#dfe3ee"
+linkColor = "#2456d6"
+dataframeHeaderBackgroundColor = "#f0f2f8"
+
+[theme.light.sidebar]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f5fa"
+
+[theme.dark]
+primaryColor = "#6d97ff"
+backgroundColor = "#0e1220"
+secondaryBackgroundColor = "#171d2e"
+textColor = "#e7eaf3"
+borderColor = "#2a3248"
+linkColor = "#8fb0ff"
+dataframeHeaderBackgroundColor = "#1c2338"
+chartCategoricalColors = ["#338ced", "#e76624"]
+
+[theme.dark.sidebar]
+backgroundColor = "#0a0e1a"
+secondaryBackgroundColor = "#171d2e"
