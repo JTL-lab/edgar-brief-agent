@@ -80,28 +80,99 @@ MAX_SENTENCE_WORDS = 35
 # With at least this many sentences, their lengths should differ.
 MIN_SENTENCES_FOR_RHYTHM = 4
 MIN_LENGTH_SPREAD = 4.0
-BANNED_PHRASES = (
-    "i hope",
-    "my name is",
-    "i am writing",
-    "i'm writing",
-    "additionally",
-    "furthermore",
-    "moreover",
-    "leverage",
-    "synergy",
-    "robust",
-    "landscape",
-    "cutting-edge",
-    "reach out",
-    "reaching out",
-    "touch base",
+# At least one sentence should be this short. Machine-written text
+# tends to keep every sentence at a similar, medium length.
+SHORT_SENTENCE_WORDS = 8
+# Wording that readers have learned to associate with machine-written
+# text, grouped by the habit it betrays. Each entry is a regular
+# expression matched at a word boundary, so "underscor" also catches
+# "underscores" and "underscoring". The groups are only for reading;
+# the check treats them as one list.
+BANNED_PATTERNS = (
+    # Formulaic or over-polite openers and closers.
+    r"i hope",
+    r"my name is",
+    r"i am writing",
+    r"i'm writing",
+    r"i wanted to",
+    r"reach(?:ing)? out",
+    r"touch base",
+    r"in conclusion",
+    r"certainly",
+    r"looking forward",
+    r"(?:do not|don't) hesitate",
+    r"i(?: would|'d) love",
+    r"thank you for your time",
+    # Stiff transitions.
+    r"additionally",
+    r"furthermore",
+    r"moreover",
+    r"that said",
+    r"in today's",
+    # Buzzwords and formal fillers.
+    r"delv\w*",
+    r"tapestry",
+    r"intricat\w*",
+    r"underscor\w*",
+    r"unlock\w*",
+    r"leverag\w*",
+    r"synerg\w*",
+    r"robust",
+    r"landscape",
+    r"cutting[- ]edge",
+    r"seamless\w*",
+    r"holistic\w*",
+    r"harness\w*",
+    r"foster\w*",
+    r"streamlin\w*",
+    r"navigat\w*",
+    r"realm",
+    r"serves? as",
+    r"stay(?:ing)? ahead",
+    # Inflating importance, and hedging.
+    r"crucial\w*",
+    r"pivotal",
+    r"vital",
+    r"paramount",
+    r"testament",
+    r"especially",
+    r"incredibly",
+    r"truly",
+    r"arguably",
+    r"potentially",
+    r"it is important to note",
+    r"it's worth noting",
+    # Explaining what the reader can see for themselves.
+    r"which (?:means|signals|shows|highlights|suggests)",
+    r"this (?:means|signals|shows|highlights|suggests)",
+    r"in other words",
+    r"how central",
 )
 GREETING = "Hi [First Name],"
 SIGN_OFF = "[Your Name]"
 
 _GREETING_LINE = re.compile(r"(hi|hello|dear)\b.{0,40}$", re.IGNORECASE)
 _SIGNATURE_LINE = re.compile(r"[\[\w][\w\]\- ]{0,30}$")
+_BANNED = re.compile(
+    r"\b(?:" + "|".join(BANNED_PATTERNS) + r")\b", re.IGNORECASE
+)
+# "It is not just X, it is Y" and its relatives.
+_CONTRAST = re.compile(
+    r"\bnot (?:just|only|merely|simply)\b|\brather than\b"
+    r"|\bisn't (?:just|only)\b|\bmore than just\b",
+    re.IGNORECASE,
+)
+# A list of three: "a, b, and c", or "a, b and c" with a short middle
+# item. The second form can also match an ordinary sentence with one
+# comma, so it is kept narrow.
+_TRIPLE = re.compile(
+    r"\w,\s+[^,.;:?!]{1,40},\s+(?:and|or)\s"
+    r"|\w,\s+(?:[\w'’]+\s){1,3}(?:and|or)\s",
+    re.IGNORECASE,
+)
+# Em dash, en dash, and every kind of hyphen a model emits.
+_LONG_DASH = re.compile(r"\s*[—–]\s*|\s+-{1,2}\s+")
+_HYPHEN = re.compile(r"(?<=\w)[-‐‑](?=\w)")
 _QUOTED = re.compile(r"[\"“]([^\"“”]+)[\"”]")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _YOU = re.compile(r"\b(you|your|yours)\b", re.IGNORECASE)
@@ -357,6 +428,35 @@ def choose_angles(
 # --------------------------------------------------------------------------
 # Step 3: review (defined before step 2, which uses it)
 # --------------------------------------------------------------------------
+def _outside_quotes(text: str, edit) -> str:  # noqa: ANN001
+    """Apply ``edit`` to the text outside quotation marks only.
+
+    A quotation is the filing's wording and must not be altered.
+    """
+    parts, last = [], 0
+    for match in _QUOTED.finditer(text):
+        parts += [edit(text[last : match.start()]), match.group()]
+        last = match.end()
+    return "".join([*parts, edit(text[last:])])
+
+
+def remove_dashes(text: str) -> str:
+    """Replace dashes and hyphens with commas, spaces, or "to".
+
+    Dashes are the best-known mark of machine-written text, so none
+    may survive in the final draft. The review asks the model to
+    rephrase first; this is the guarantee if it does not. Quotations
+    and the bracketed placeholders are left alone.
+    """
+
+    def edit(part: str) -> str:
+        part = _LONG_DASH.sub(", ", part)
+        part = re.sub(r"(?<=\d)[-‐‑](?=\d)", " to ", part)
+        return _HYPHEN.sub(" ", part)
+
+    return _outside_quotes(text, edit)
+
+
 def _prose(body: str) -> str:
     """The email text without its greeting and sign-off lines."""
     lines = [line.strip() for line in body.splitlines() if line.strip()]
@@ -370,7 +470,10 @@ def review_email(email: OutreachEmail) -> list[str]:
     sent back to the model as feedback. The checks cover what makes a
     cold email feel stilted: stacked quotations, filler phrases, talk
     about "we" instead of "you", no question, and monotonous or
-    overlong sentences.
+    overlong sentences. They also cover the habits readers associate
+    with machine-written text: dashes and hyphens, "not just X but Y"
+    contrasts, lists of three, buzzwords, inflated importance, and
+    explaining the obvious.
 
     Returns:
         Problems found; an empty list means the draft passes.
@@ -400,9 +503,27 @@ def review_email(email: OutreachEmail) -> list[str]:
             "shorten it or paraphrase."
         )
 
-    banned = [phrase for phrase in BANNED_PHRASES if phrase in lowered]
+    banned = list(dict.fromkeys(_BANNED.findall(lowered)))
     if banned:
         issues.append("Remove these phrases: " + ", ".join(banned) + ".")
+    unquoted = _outside_quotes(prose, lambda part: part)
+    unquoted = _QUOTED.sub(" ", unquoted)
+    if _LONG_DASH.search(unquoted) or _HYPHEN.search(unquoted):
+        issues.append(
+            "Remove every dash and hyphen: use a comma or two sentences "
+            "in place of a dash, and plain words in place of a hyphenated "
+            'one ("20 minutes", not "20-minute").'
+        )
+    if _CONTRAST.search(unquoted):
+        issues.append(
+            'Drop the "not just X but Y" or "rather than" contrast; say '
+            "the one thing you mean."
+        )
+    if _TRIPLE.search(unquoted):
+        issues.append(
+            "Avoid a list of three; name one or two things, the ones "
+            "that matter most."
+        )
     if "?" not in prose:
         issues.append("Ask the reader one genuine question.")
     if len(_WE.findall(prose)) > len(_YOU.findall(prose)):
@@ -419,6 +540,13 @@ def review_email(email: OutreachEmail) -> list[str]:
     ):
         issues.append(
             "The sentences are all about the same length; add a short one."
+        )
+    if (
+        len(lengths) >= MIN_SENTENCES_FOR_RHYTHM
+        and min(lengths) > SHORT_SENTENCE_WORDS
+    ):
+        issues.append(
+            f"Include one sentence of {SHORT_SENTENCE_WORDS} words or fewer."
         )
 
     if re.search(r"^\s*([-*•]|\d+\.)\s", body, flags=re.MULTILINE):
@@ -491,6 +619,14 @@ def compose_email(
         revised_issues = review_email(revised)
         if len(revised_issues) <= len(issues):
             email, issues = revised, revised_issues
+    # Whatever the model did, no dash reaches the seller.
+    email = email.model_copy(
+        update={
+            "subject": remove_dashes(email.subject),
+            "body": remove_dashes(email.body),
+        }
+    )
+    issues = review_email(email)
     return email.model_copy(
         update={
             "recipient_role": angle.recipient_role,

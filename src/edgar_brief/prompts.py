@@ -143,12 +143,24 @@ Style:
 - 80 to 120 words between the greeting and the sign-off.
 - Paraphrase. Quote at most one phrase of their wording, 12 words or \
 fewer, and only if it is striking. Otherwise use no quotation marks.
-- Vary the sentence length, and include at least one short sentence.
+- Vary the sentence length, and include at least one sentence of 8 \
+words or fewer.
 - Use "you" more than "we". No lists, headings, or bold text.
+- Write the way people talk. Use contractions. Prefer "is" and "are" \
+to "serves as" or "features". State things plainly: no hedging, and \
+do not tell them their own issue is important or central.
+- No dashes or hyphens of any kind. Use a comma or start a new \
+sentence, and write "20 minutes", not "20-minute".
+- No "not just X but Y" or "rather than" contrasts, and no lists of \
+three. Name one or two things, the ones that matter most.
+- Do not explain what your observation means ("which shows", "this \
+highlights"). Let the reader draw the conclusion.
 - Do not open with "I hope", "My name is", "I am writing", or a \
-compliment. Do not use these words: additionally, furthermore, \
-moreover, leverage, synergy, robust, landscape, cutting-edge, "reach \
-out", "touch base".
+compliment, and do not close with "looking forward" or "do not \
+hesitate". Do not use these words: additionally, furthermore, \
+moreover, delve, intricate, underscore, unlock, leverage, synergy, \
+robust, landscape, seamless, navigate, crucial, pivotal, especially, \
+truly, potentially, "reach out", "touch base", "stay ahead".
 - Add no figures, dates, names, client results, or statistics beyond \
 those given above.
 - Refer to the document at most once, as "your fiscal year \

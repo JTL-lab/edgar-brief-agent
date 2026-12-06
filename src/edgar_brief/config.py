@@ -93,7 +93,7 @@ class Settings:
     # angle) and how many times a draft that fails the style checks is
     # sent back for a rewrite. Each draft or rewrite is one small call.
     email_variants: int = 2
-    email_max_revisions: int = 1
+    email_max_revisions: int = 2
 
     @property
     def analytics_dir(self) -> Path:
