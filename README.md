@@ -46,7 +46,7 @@ Before contacting a prospect, a seller has to answer three questions:
 2. What can we offer that is relevant?
 3. How do I open the conversation?
 
-Assuming an individual has access to only publicly available data, many of these details can be identified from the company's Form 10-K, a highly uniformly-strcutured public annual report. 
+Assuming an individual has access to only publicly available data, many of these details can be identified from the company's Form 10-K, a highly uniformly-structured public annual report. 
 
 However, 10-K forms often run past 100 pages in length. Furthermore, context matters when considering which topics are standout concerns / focus areas for a given company as opposed to an annual trend among all companies.  
 
@@ -57,7 +57,7 @@ EDGAR Brief Agent supports this workload by reading a given company's 10-K in mi
 - **Account research before a call:** reading a 100-page 10-K and summarizing what the company is focused on and worried about
 - **Fact checking:** confirming that each claim is backed by a real quote, and opening the filing at that sentence to read it in context
 - **Peer benchmarking:** working out whether a concern is specific to this company or one that its whole sector shares
-- **Year-over-year comparison:** spotting what the company added or rewrote since last year's filing, which is often the best reason to get in touch
+- **Year-over-year comparison:** spotting what the company added or rewrote since last year's filing, which gives a natural reason to get in touch
 - **Account prioritization:** deciding which companies in a portfolio to contact first about a given advisory topic
 - **Matching needs to offerings:** linking each company priority to the advisory topics that address it
 - **Targeted outreach email drafting:** writing a short first email to the right executive, built around one verified finding
@@ -85,11 +85,11 @@ flowchart LR
 ## Key features
 
 - **Every claim is cited and machine-verified.** Each statement carries a quote, and code confirms the quote appears word for word in the filing. Unsupported claims are removed from the brief.
-- **One click from claim to source.** Each citation opens the filing on sec.gov, scrolled to the quoted sentence and highlighted.
-- **Priorities backed by statistics, not only by reading.** A separate analytics layer measures how much of each company's risk section covers each topic, how that compares with sector peers, how much of the wording is new this year, and how company-specific it is. For example, Microsoft gives 14.8% of its risk section to AI infrastructure against a peer median of 5.1%, and 72% of that wording is new.
-- **A portfolio view across all accounts.** Pick an advisory topic and see which of about 50 companies to contact first, with a sector heat map.
-- **Emails that do not read as machine-written.** Code picks one finding and the reason it stands out and the model writes around it. Each email draft is checked for length, stacked quotations, and some handwritten rules to improve flow. Users can easily regenerate emails. 
-- **Recommendations are gathered from a fixed catalog** of 28 advisory topics to further ground against topic hallucination. 
+- **One click from claim to source.** Each citation opens the filing on sec.gov. In browsers that support text-fragment links (current Chrome, Edge, and Safari), it scrolls to the quoted sentence and highlights it.
+- **Priorities backed by statistics, not only by reading.** A separate analytics layer measures how much of each company's risk section covers each topic, how that compares with sector peers, how much of the wording is new or reworded this year, and how company-specific it is. For example, Microsoft gives 14.8% of its risk section to AI infrastructure against a peer median of 5.1%, and 72% of that wording is new or reworded.
+- **A portfolio view across all accounts.** Pick an advisory topic and see which of the 51 companies in the corpus to contact first, with a sector heat map.
+- **Emails built on one finding and checked by rule.** Code picks one verified finding and the reason it stands out, and the model writes around it. Each draft is checked for length, stacked quotations, and common marks of machine-written text (dashes, buzzwords, lists of three), and is sent back for a rewrite when it fails. Users can regenerate drafts with one click.
+- **Recommendations are gathered from a fixed catalog** of 28 advisory topics, so the agent can only recommend topics that exist.
 
 ## Tech stack
 
@@ -99,7 +99,7 @@ flowchart LR
 | Data | SEC EDGAR via `edgartools`, pandas, Parquet | Downloading the 10-Ks and keeping a local copy to speed up repeated lookups |
 | Search | Hugging Face `bge-small-en-v1.5`, `sentence-transformers`, FAISS | Finding the handful of passages in a filing that answer a question (model is small enough no GPU is needed) |
 | Agent | LangChain `create_agent` (on LangGraph), open-weight `gpt-oss-120b` on Groq's free tier | Searches the filing, saves quotes, and writes the brief |
-| Statistics | NumPy, pandas | Comparing each company with about 50 others, to tell a real standout concern from something every company says |
+| Statistics | NumPy, pandas | Comparing each company with its sector peers in a 51-company corpus, to tell a standout concern from something every company says |
 | App | Streamlit, Altair | A point-and-click interface to support non-technical users |
 | Quality | pytest, ruff | 124 tests that run offline in a few seconds, with no API key |
 
@@ -154,26 +154,28 @@ flowchart LR
 
 ## Engineering decisions and trade-offs
 
-1. **All quotes are verified directly.** EDGAR Brief Agent is intended for use with a guiding individual, and not to replace human judgement. Therefore, quote verification relies on exact string matching against retrieved passages, and show directly in the Streamlit interface for human evaluation. Therefore, quotes can be easily confirmed to exist, but users should exercise judgement as to whether conclusions drawn from the quotation (e.g. in the email draft) are correct. Citations link directly to the filing to faciliate this! 
+1. **All quotes are verified directly.** EDGAR Brief Agent is meant to support a seller's judgement, not replace it. Quotes are verified by exact string matching against the retrieved passages and shown in the Streamlit interface for review. This confirms that a quote exists, but users should still judge whether conclusions drawn from it (e.g. in the email draft) are correct. Each citation links directly to the filing to make that easy.
 
-2. **All numerical values and summary statistics are isolated from the underlying LLM.** Peer comparisons are computed with embeddings and statistics. They are also stored in exportable tables to faciliate manual downstream analysis, and attached to the brief by code. The model is told what stands out but never responsible for computing a statistic to ensure it remains factually grounded. 
+2. **All numerical values and summary statistics are isolated from the underlying LLM.** Peer comparisons are computed with embeddings and statistics. They are also stored in exportable tables to facilitate manual downstream analysis, and attached to the brief by code. The model is told what stands out but is never responsible for computing a statistic, and the figures shown beside each priority come straight from the tables.
 
-3. **Currently, EDGAR Brief Agent is designed with local usage in mind (e.g. local search model and FAISS).** For scalable deployment / enterprise use, we could opt for a hosted vector database and non-free tier models (see below), but the current design is a prototype that favors quick, lightweight data exploration and processing. The corpus is about 27,000 passages, and embeddings are cached on disk, so rebuilding the analytics takes seconds. 
+3. **Currently, EDGAR Brief Agent is designed with local usage in mind (e.g. local search model and FAISS).** For scalable deployment / enterprise use, we could opt for a hosted vector database and non-free tier models (see below), but the current design is a prototype that favors quick, lightweight data exploration and processing. The search index holds about 27,000 passages, small enough to keep in memory on a laptop. Embeddings are cached on disk, so recomputing the peer statistics takes about 10 seconds on my laptop once the cache exists (the first run has to embed everything and takes much longer).
 
-4. **Designed for a free tier.** The free Groq hosted models allows 8,000 tokens per minute. The agent keeps each request inside a token budget and saves evidence as short notes, which lets a full brief fit in about 40,000 tokens. Changing the model is a setting and agent related functionalities have been built with platform agnosticism in mind to make it easy to potentially swap out the free-tier models for something more substantial in the future (TBD). 
+4. **Designed for a free tier.** The free Groq hosted models allow 8,000 tokens per minute. The agent keeps each request inside a token budget and saves evidence as short notes, which lets a full brief fit in about 45,000 tokens. Changing the model is a setting and agent related functionalities have been built with platform agnosticism in mind to make it easy to potentially swap out the free-tier models for something more substantial in the future.
 
 ## Interesting Findings
 
-From the latest risk sections of 51 large US companies in six sectors (from the past three years of filings, ~15K paragraphs):
+From the risk sections of 51 large US companies in six sectors, over the past three years of filings (152 filings, about 15,000 paragraphs).
 
-- **Unsurprisingly, AI is climbing fast as a concern across industries.** The median share of risk text about AI rose from 0.8% to 2.6% to 4.3% over three filings. Software companies now give 13.5% of their risk section to it, against 0.3% in energy.
+A note on units: the **27,000 passages** mentioned above are the overlapping search chunks the agent retrieves from, cut from three sections of every filing. The **15,000 paragraphs** here are whole paragraphs of the risk section only, which is what the statistics are computed on.
+
+- **AI is climbing fast as a concern across industries.** Among the 50 companies with three filings, the median share of risk text about AI rose from 0.8% to 2.6% to 4.3%. Software companies now give 13.5% of their risk section to it, against 0.3% in energy.
 - **AI is also the text being rewritten most.** About 42% of the wording on AI governance and on AI infrastructure is new or reworded since last year. For cybersecurity it is 18%, and for vendor risk 10%. 
-- **Cybersecurity is the one concern everyone shares.** All 51 companies currently analyzed write about it and it takes the largest share of risk text of any topic (median 5.9%). It is the number one topic for 9 companies, more than any other.
+- **Cybersecurity is the one concern everyone shares.** All 51 companies write about it in their latest filing, and it takes the largest share of risk text of any topic (median 5.9%). It is the number one topic for 9 companies, more than any other.
 - **Some companies stand far apart from their peers.** Chevron gives 44% of its risk section to sustainability and climate, against 13% for the typical energy peer. Adobe gives 9.6% to generative AI strategy, eight times its peers' 1.2%. Microsoft gives 14.8% to AI infrastructure against 5.1%.
-- **Filings change more than their reputation suggests.** The median filing has 18% new wording compared with the year before. Banks rewrite the most (25%), energy companies the least (12%).
-- **New text is where the company-specific detail is.** Paragraphs added this year score 0.58 on company-specific wording, against 0.45 for paragraphs carried over unchanged. That is why the briefs lead with what changed.
+- **Most risk text is carried over from year to year.** In the median filing, 18% of the wording is new or reworded compared with the year before. Banks rewrite the most (25%), energy companies the least (12%).
+- **New text is where the company-specific detail is.** Paragraphs added this year score 0.58 on company-specific wording, against 0.45 for paragraphs carried over unchanged.
 
-NOTE: Topics are assigned by an automated text match that has not been checked against hand labels, so these are currently strong patterns rather than exact measurements. Future work will focus on grounding these comparisons/analyses further. 
+NOTE: Topics are assigned by an automated text match that has not been checked against hand labels, so these are patterns to investigate rather than exact measurements. Peer medians come from groups of 8 to 10 companies. Future work will focus on grounding these comparisons/analyses further. 
 
 ## Local setup
 
@@ -205,7 +207,7 @@ edgar-brief run "Microsoft" "JPMorgan Chase" "Caterpillar"   # download, index, 
 streamlit run app.py                                         # open the app at localhost:8501
 ```
 
-A brief takes about 3 to 6 minutes on the free tier, and about four fit in a day per model.
+NOTE: A brief takes several minutes to generate on the free tier (4 minutes 44 seconds in latest timed run). With the current models' daily token allowance, you can generate about four briefs per model per day.
 
 **Test it:**
 
@@ -268,7 +270,7 @@ tests/               124 offline tests, each described in plain language
 ## Limitations
 
 - Briefs are drafts for human review. The check confirms a quote exists in the filing, not that the reading of it is right.
-- The statistics use thresholds chosen without hand-labelled data, and peer groups have at most eight companies. They show where to look, but they should be taken with a grain of salt. 
+- The statistics use thresholds chosen without hand-labelled data, and peer groups have 8 to 10 companies. They show where to look, but they should be taken with a grain of salt. 
 - Email style is currently checked by rule. The rules catch what makes an email stilted, not whether it persuades. Future development could consider A/B testing with real emails to improve response rate or finetuning on human-written targeted emails. 
 - Only US companies that file a 10-K are covered. Given that a 10-K does not reflect news since its filing date, some topics may not be fully personalized to a company's latest concerns / breaking developments that influence their operations. 
 
