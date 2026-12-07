@@ -12,27 +12,20 @@
   <img alt="Tests" src="https://img.shields.io/badge/tests-124%20passing-2EA44F">
 </p>
 
-<!-- DEMO VIDEO: see docs/RECORDING.md. Paste the GitHub video link on the
-     line below (on its own line, with a blank line above and below), or
-     uncomment the GIF line.
 
-https://github.com/user-attachments/assets/REPLACE-WITH-YOUR-VIDEO-ID
+https://github.com/user-attachments/assets/8f6089de-8822-4972-9a52-ef8e228a2b2b
 
-![Demo: from company name to cited brief and email](docs/images/demo.gif)
+
+<!-- TO DO: LIVE DEMO
+**[Open the live app](URL)**
 -->
-
-<!-- LIVE DEMO: uncomment once the app is deployed.
-**[Open the live app](https://REPLACE-ME.streamlit.app)**
--->
-
-![The brief for Microsoft: every claim has a numbered citation, a verified quote, and a link into the SEC filing](docs/images/brief.png)
 
 | Compare a company with its peers | Rank every account for one topic |
 |:---:|:---:|
 | ![Insights tab: Microsoft's risk topics against sector peers](docs/images/insights.png) | ![Portfolio view: accounts ranked for cybersecurity](docs/images/portfolio.png) |
 
 <details>
-<summary><b>See the email tab</b></summary>
+<summary><b>Email tab example</b></summary>
 
 ![Outreach email tab: an editable draft beside the reason for its angle and the evidence behind it](docs/images/email.png)
 
