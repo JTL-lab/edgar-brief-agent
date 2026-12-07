@@ -2,7 +2,6 @@
 
 **Type in a company name and get back a one-page sales brief built from its latest 10-K annual report!**
 
-
 <p>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
   <img alt="LangChain" src="https://img.shields.io/badge/LangChain-agent-1C3C3C?logo=langchain&logoColor=white">
@@ -157,9 +156,7 @@ flowchart LR
 
 ## Interesting Findings
 
-From the risk sections of 51 large US companies in six sectors, over the past three years of filings (152 filings, about 15,000 paragraphs).
-
-A note on units: the **27,000 passages** mentioned above are the overlapping search chunks the agent retrieves from, cut from three sections of every filing. The **15,000 paragraphs** here are whole paragraphs of the risk section only, which is what the statistics are computed on.
+From the risk sections of 51 large US companies in six sectors, over the past three years of filings (152 filings / ~15,000 paragraphs: 
 
 - **AI is climbing fast as a concern across industries.** Among the 50 companies with three filings, the median share of risk text about AI rose from 0.8% to 2.6% to 4.3%. Software companies now give 13.5% of their risk section to it, against 0.3% in energy.
 - **AI is also the text being rewritten most.** About 42% of the wording on AI governance and on AI infrastructure is new or reworded since last year. For cybersecurity it is 18%, and for vendor risk 10%. 
@@ -168,7 +165,7 @@ A note on units: the **27,000 passages** mentioned above are the overlapping sea
 - **Most risk text is carried over from year to year.** In the median filing, 18% of the wording is new or reworded compared with the year before. Banks rewrite the most (25%), energy companies the least (12%).
 - **New text is where the company-specific detail is.** Paragraphs added this year score 0.58 on company-specific wording, against 0.45 for paragraphs carried over unchanged.
 
-NOTE: Topics are assigned by an automated text match that has not been checked against hand labels, so these are patterns to investigate rather than exact measurements. Peer medians come from groups of 8 to 10 companies. Future work will focus on grounding these comparisons/analyses further. 
+NOTE: Topics are assigned by an automated text match that has not been checked against hand labels, so these are moreso patterns to look into further rather than exact measurements. Peer medians come from groups of 8 to 10 companies, which is very small and should be expanded. Future work will focus on grounding these comparisons/analyses further. 
 
 ## Local setup
 
@@ -271,6 +268,6 @@ tests/               124 offline tests, each described in plain language
 
 1. **Evaluation set.** Hand-label a sample of paragraphs and briefs to measure retrieval hit rate and topic accuracy, and compare prompt and retrieval variants.
 2. **Backtest the priority score.** Check whether topics flagged one year can predict what companies announce the next by training a secondary predictive model. 
-3. **Blind reading test for emails.** Ask readers to tell the drafts from human-written ones to improve authenticity / hand-rules currently shared with the agent for drafting messages. 
+3. **Blind reading test for emails.** It would be useful to ask some readers to tell the drafts from human-written ones to improve authenticity / hand-rules currently shared with the agent for drafting messages. 
 4. **Improve groundedness of peer statistics by increasing dataset size and robustness of methods**. It would be interesting to look across all Fortune 500 companies for larger trends. 
 
