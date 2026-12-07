@@ -156,7 +156,7 @@ flowchart LR
 
 ## Interesting Findings
 
-From the risk sections of 51 large US companies in six sectors, over the past three years of filings (152 filings / ~15,000 paragraphs: 
+From the risk sections of 51 large US companies in six sectors, over the past three years of filings (152 filings / ~15,000 paragraphs): 
 
 - **AI is climbing fast as a concern across industries.** Among the 50 companies with three filings, the median share of risk text about AI rose from 0.8% to 2.6% to 4.3%. Software companies now give 13.5% of their risk section to it, against 0.3% in energy.
 - **AI is also the text being rewritten most.** About 42% of the wording on AI governance and on AI infrastructure is new or reworded since last year. For cybersecurity it is 18%, and for vendor risk 10%. 
